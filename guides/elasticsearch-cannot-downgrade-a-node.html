@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Elasticsearch "cannot downgrade a node from version" after changing the image tag in Compose or CI — ServiceGate Guides</title>
+  <meta name="description" content="Real output when an Elasticsearch data volume meets an older image (9.5.7 to 9.4.10, 9 to 8, 8 to 7) or skips from 7 to 9, the add-block fix that a plain index.blocks.write setting does not satisfy, and why CI stays green." />
+  <meta name="author" content="Emilio Straubel" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="Elasticsearch &quot;cannot downgrade a node from version&quot; after changing the image tag in Compose or CI — ServiceGate Guides" />
+  <meta property="og:description" content="Real output when an Elasticsearch data volume meets an older image (9.5.7 to 9.4.10, 9 to 8, 8 to 7) or skips from 7 to 9, the add-block fix that a plain index.blocks.write setting does not satisfy, and why CI stays green." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="ServiceGate" />
+  <meta property="og:url" content="https://ess2292.github.io/servicegate/guides/elasticsearch-cannot-downgrade-a-node.html" />
+  <link rel="canonical" href="https://ess2292.github.io/servicegate/guides/elasticsearch-cannot-downgrade-a-node.html" />
+  <meta property="og:image" content="https://ess2292.github.io/servicegate/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="ServiceGate — fail CI when Compose and Actions disagree on Postgres" />
+  <meta property="article:published_time" content="2026-11-28" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Elasticsearch &quot;cannot downgrade a node from version&quot; after changing the image tag in Compose or CI — ServiceGate Guides" />
+  <meta name="twitter:description" content="Real output when an Elasticsearch data volume meets an older image (9.5.7 to 9.4.10, 9 to 8, 8 to 7) or skips from 7 to 9, the add-block fix that a plain index.blocks.write setting does not satisfy, and why CI stays green." />
+  <meta name="twitter:image" content="https://ess2292.github.io/servicegate/og-image.png" />
+  <meta name="twitter:image:alt" content="ServiceGate — fail CI when Compose and Actions disagree on Postgres" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Elasticsearch \"cannot downgrade a node from version\" after changing the image tag in Compose or CI", "description": "Real output when an Elasticsearch data volume meets an older image (9.5.7 to 9.4.10, 9 to 8, 8 to 7) or skips from 7 to 9, the add-block fix that a plain index.blocks.write setting does not satisfy, and why CI stays green.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-28", "dateModified": "2026-11-28", "mainEntityOfPage": "https://ess2292.github.io/servicegate/guides/elasticsearch-cannot-downgrade-a-node.html", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/servicegate/og-image.png"}</script>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">sg</span>
+        ServiceGate
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html#checks">What it checks</a></li>
+        <li><a href="../index.html#ci">CI</a></li>
+        <li><a href="../index.html#limits">Limits</a></li>
+        <li><a href="../index.html#pricing">Pricing</a></li>
+        <li><a href="index.html" aria-current="page">Guides</a></li>
+        <li><a href="../index.html#faq">FAQ</a></li>
+        <li><a href="https://github.com/ESS2292/servicegate-action">Lite Action</a></li>
+      </ul>
+    </nav>
+        <main id="main" class="article">
+      <p class="crumbs"><a href="../index.html">ServiceGate</a> / <a href="index.html">Guides</a></p>
+      <section>
+        <div class="eyebrow">Guide &middot; November 28, 2026</div>
+        <h1>Elasticsearch &ldquo;cannot downgrade a node from version&rdquo; after changing the image tag in Compose or CI</h1>
+        <p class="lead">Elasticsearch records the version that last started on a data directory. If a Compose file, a workflow, or a test later starts an <em>older</em> image on that volume, the node exits on startup. This happens even for a minor step back (9.5 &rarr; 9.4). Skipping a major (7 &rarr; 9) fails too, and the message for 7.x indices points you to a setting that does not fix it.</p>
+        <h2>The error</h2>
+        <p>Real output from starting <code>elasticsearch:9.4.10</code> on a named volume last used by <code>elasticsearch:9.5.7</code>. Run with Docker 26.1.5 on 28 November 2026, single node, security off. The container exits with status 1. The ERROR line is JSON; this excerpt keeps its key fields and drops the stack trace:</p>
+        <pre><code>{"log.level":"ERROR","message":"fatal exception while booting Elasticsearch", ...
+ "error.type":"java.lang.IllegalStateException",
+ "error.message":"cannot downgrade a node from version [9.5.7] to version [9.4.10]",
+ "error.stack_trace":"java.lang.IllegalStateException: cannot downgrade a node from version [9.5.7] to version [9.4.10]\n\tat org.elasticsearch.server@9.4.10/org.elasticsearch.env.NodeMetadata.verifyUpgradeToCurrentVersion(NodeMetadata.java:129) ...
+ERROR: Elasticsearch did not exit normally - check the logs at /usr/share/elasticsearch/logs/docker-cluster.log
+Elasticsearch died while starting up, exit code: 1</code></pre>
+        <p>The check is in <a href="https://github.com/elastic/elasticsearch/blob/d16690c781d994379d7d7be885c266543c2f6991/server/src/main/java/org/elasticsearch/env/NodeMetadata.java#L113-L131"><code>NodeMetadata.verifyUpgradeToCurrentVersion</code></a> (tag v9.5.7). It runs before any index is opened. There is a second check for nodes that are too old:</p>
+        <pre><code>if (nodeVersion.onOrAfterMinimumCompatible() == false) {
+    throw new IllegalStateException(
+        "cannot upgrade a node from version [" + nodeVersion + "] directly to version ["
+            + Build.current().version() + "], " + "upgrade to version ["
+            + Build.current().minWireCompatVersion() + "] first."
+    );
+}
+
+if (nodeVersion.isFutureVersion()) {
+    throw new IllegalStateException(
+        "cannot downgrade a node from version [" + nodeVersion + "] to version [" + Build.current().version() + "]"
+    );
+}</code></pre>
+        <p>Elastic&rsquo;s snapshot docs state the same rule for backups: &ldquo;You can&rsquo;t restore a snapshot to an earlier version of Elasticsearch&rdquo; (<a href="https://www.elastic.co/guide/en/elasticsearch/reference/8.19/snapshot-restore.html">Snapshot and restore, 8.19</a>, fetched 28 November 2026). I found no setting that lets an older node start on newer data.</p>
+        <h2>What the tags point to today</h2>
+        <p>The Docker Hub <code>elasticsearch</code> image has <strong>no <code>latest</code> tag and no floating major or minor tags</strong>. <a href="https://github.com/docker-library/official-images/blob/fc4eb57218fe809dacf33f8231a3aa7ecb22cda0/library/elasticsearch">library/elasticsearch</a> in docker-library/official-images (commit fc4eb57, 25 November 2026) lists exactly three tags: <code>8.19.26</code>, <code>9.4.10</code>, and <code>9.5.7</code>. On the test machine, <code>docker pull elasticsearch:latest</code> returned:</p>
+        <pre><code>Error response from daemon: manifest for elasticsearch:latest not found: manifest unknown: manifest unknown</code></pre>
+        <p>So <code>image: elasticsearch</code> with no tag fails to pull, and every working pin is a full patch version. Older tags such as <code>7.17.28</code> are no longer in the library file, but they still pulled on 28 November 2026. Each of these pins is a deliberate choice, so drift between two files usually means someone bumped one file and not the other.</p>
+        <h2>Reproduced: which moves work and which fail</h2>
+        <p>Each volume was written by one tag (one document indexed into <code>orders</code>), then mounted at <code>/usr/share/elasticsearch/data</code> by another. This is the same layout as a Compose service with <code>volumes: - esdata:/usr/share/elasticsearch/data</code>. Docker Compose was not installed on the test machine, so containers were started with <code>docker run</code>, named volumes, <code>discovery.type=single-node</code>, <code>xpack.security.enabled=false</code>, and a 512 MB heap.</p>
+        <table class="compare">
+          <thead>
+            <tr><th>Volume last written by</th><th>Started with</th><th>Result</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>9.5.7</td><td>9.4.10</td><td>Exit 1: <code>cannot downgrade a node from version [9.5.7] to version [9.4.10]</code></td></tr>
+            <tr><td>9.5.7</td><td>8.19.26</td><td>Exit 1: <code>indexCreatedVersionMajor is in the future: 10</code> (Lucene 9.12.2)</td></tr>
+            <tr><td>8.19.26</td><td>7.17.28</td><td>Exit 1: <code>data path [...] is not compatible with Elasticsearch v7.17.28</code></td></tr>
+            <tr><td>7.17.28</td><td>9.5.7</td><td>Exit 1: <code>IndexFormatTooOldException</code> (Lucene 8.x segments)</td></tr>
+            <tr><td>7.17.28, then 8.19.26</td><td>9.5.7</td><td>Exit 1: <code>The index [orders/...] created in version [7.17.25-8.0.0] ... must be marked as read-only</code></td></tr>
+            <tr><td>9.5.7 (after the failed 9.4.10 and 8.19.26 starts)</td><td>9.5.7</td><td>Started, index yellow, document found</td></tr>
+            <tr><td>8.19.26</td><td>9.5.7</td><td>Started, index yellow, document found</td></tr>
+            <tr><td>7.17.28</td><td>8.19.26</td><td>Started, index yellow, document found</td></tr>
+          </tbody>
+        </table>
+        <p>The failed starts did not damage the volume: putting the newer tag back started cleanly with the data intact. Verbatim excerpts from the failures follow.</p>
+        <p><strong>9.5.7 data, <code>elasticsearch:8.19.26</code>.</strong> Going back a major does not reach the friendly message. Lucene 9 rejects the Lucene 10 segment files first:</p>
+        <pre><code>"error.type":"java.lang.IllegalArgumentException","error.message":"indexCreatedVersionMajor is in the future: 10",
+"error.stack_trace":"java.lang.IllegalArgumentException: indexCreatedVersionMajor is in the future: 10\n\tat org.apache.lucene.core@9.12.2/org.apache.lucene.index.SegmentInfos.&lt;init&gt;(SegmentInfos.java:180) ...
+ERROR: Elasticsearch did not exit normally - check the logs at /usr/share/elasticsearch/logs/docker-cluster.log
+ERROR: Elasticsearch died while starting up, with exit code 1</code></pre>
+        <p><strong>8.19.26 data, <code>elasticsearch:7.17.28</code>.</strong> Elasticsearch 8 leaves a plain file named <code>nodes</code> in the data path so that 7.x cannot start on it (<a href="https://github.com/elastic/elasticsearch/blob/c4a373185f14fffc55d2c04c3def6368addab03b/server/src/main/java/org/elasticsearch/env/NodeEnvironment.java#L314-L325">NodeEnvironment.java, v8.19.26</a>; the 7.x side is <a href="https://github.com/elastic/elasticsearch/blob/139cb5a961d8de68b8e02c45cc47f5289a3623af/server/src/main/java/org/elasticsearch/env/NodeEnvironment.java#L277-L289">NodeEnvironment.java, v7.17.28</a>):</p>
+        <pre><code>java.lang.IllegalStateException: data path [/usr/share/elasticsearch/data] is not compatible with Elasticsearch v7.17.28, perhaps it has already been upgraded to a later version
+Likely root cause: java.lang.IllegalStateException: [/usr/share/elasticsearch/data/nodes] is a file which contains [written by Elasticsearch 8.19.26 to prevent a downgrade to a version prior to v8.0.0 which would result in data loss]
+For complete error details, refer to the log at /usr/share/elasticsearch/logs/docker-cluster.log</code></pre>
+        <p><strong>7.17.28 data, <code>elasticsearch:9.5.7</code> (skipping 8).</strong> The error is <code>ElasticsearchException: Failed to bind service</code>, caused by:</p>
+        <pre><code>Caused by: org.apache.lucene.index.IndexFormatTooOldException: Format version is not supported (resource BufferedChecksumIndexInput(NIOFSIndexInput(path="/usr/share/elasticsearch/data/nodes/0/_state/segments_1a"))): Index has segments derived from Lucene version 8.x and is not supported by Lucene 10.5.2. This Lucene version only supports indexes with major version 9 or later (found: 8, minimum supported: 9). To resolve this issue re-index your data using Lucene 9.x or later.. This version of Lucene only supports indexes created with release 9.0 and later by default.</code></pre>
+        <p><strong>7.17.28 data, started once on 8.19.26, then <code>elasticsearch:9.5.7</code>.</strong> The node metadata is now 8.x, so the next check is per index:</p>
+        <pre><code>The index [orders/PV0CxrwzRIOpJhhLNkjfgA] created in version [7.17.25-8.0.0] with current compatibility version [7.17.25-8.0.0] must be marked as read-only using the setting [index.blocks.write] set to [true] before upgrading to 9.5.7.</code></pre>
+        <h2>The read-only trap for 7.x indices</h2>
+        <p>The last message names <code>index.blocks.write</code>. I set exactly that on 8.19.26, and 9.5.7 still refused to start with the same message:</p>
+        <pre><code>$ curl -s -XPUT localhost:19200/orders/_settings -H 'content-type: application/json' -d '{"index.blocks.write":true}'
+{"acknowledged":true}
+# restart the volume on elasticsearch:9.5.7
+The index [orders/PV0CxrwzRIOpJhhLNkjfgA] created in version [7.17.25-8.0.0] with current compatibility version [7.17.25-8.0.0] must be marked as read-only using the setting [index.blocks.write] set to [true] before upgrading to 9.5.7.</code></pre>
+        <p>The reason is in <a href="https://github.com/elastic/elasticsearch/blob/d16690c781d994379d7d7be885c266543c2f6991/server/src/main/java/org/elasticsearch/cluster/metadata/IndexMetadataVerifier.java#L231-L239"><code>IndexMetadataVerifier.hasReadOnlyBlocks</code></a> (v9.5.7). A write block only counts for a regular index if <code>index.verified_read_only</code> is also set:</p>
+        <pre><code>if (IndexMetadata.INDEX_BLOCKS_WRITE_SETTING.get(indexSettings) || IndexMetadata.INDEX_READ_ONLY_SETTING.get(indexSettings)) {
+    return indexMetadata.isSearchableSnapshot()
+        || indexMetadata.getCreationVersion().isLegacyIndexVersion()
+        || MetadataIndexStateService.VERIFIED_READ_ONLY_SETTING.get(indexSettings);
+}</code></pre>
+        <p>The add index block API sets that flag. It has done so since <a href="https://github.com/elastic/elasticsearch/pull/119743">elastic/elasticsearch#119743</a>, which is labeled v8.18.0 and v9.0.0. Its description reads: &ldquo;When marking read-only now flush and mark index as verified.&rdquo;</p>
+        <h2>Fixes that were tested</h2>
+        <p><strong>1. You went back by mistake: put the newer tag back.</strong> Tested. The 9.5.7 volume refused 9.4.10 and 8.19.26, then started on 9.5.7 with the document intact. Change every file that pins Elasticsearch to the newer version (see the ServiceGate run below).</p>
+        <p><strong>2. The data is disposable (local dev): start with a new volume.</strong> Tested with a new named volume on <code>elasticsearch:9.4.10</code>, which started cleanly (empty, as expected). In Compose, <code>docker compose down -v</code> deletes the project&rsquo;s named volumes. That Compose command was not run here because Compose was not installed. It deletes all data in those volumes.</p>
+        <p><strong>3. Moving 7.x indices to 9.x, option A: add a verified write block on 8.19 first.</strong> Tested on 8.19.26, then 9.5.7:</p>
+        <pre><code>$ curl -s -XPUT localhost:19200/orders/_block/write
+{"acknowledged":true,"shards_acknowledged":true,"indices":[{"name":"orders","blocked":true}]}
+# restart the volume on elasticsearch:9.5.7, then:
+$ curl -s "localhost:19200/orders/_settings?flat_settings=true&amp;pretty" | grep -E "blocks|verified|version"
+      "index.blocks.write" : "true",
+      "index.verified_read_only" : "true",
+      "index.version.created" : "7172899"
+$ curl -s localhost:19200/orders/_doc/1
+{"_index":"orders","_id":"1","_version":1,"_seq_no":0,"_primary_term":1,"found":true,"_source":{"n":42}}
+$ curl -s -XPUT localhost:19200/orders/_doc/2 -H 'content-type: application/json' -d '{"n":43}'
+{"error":{"root_cause":[{"type":"cluster_block_exception","reason":"index [orders] blocked by: [FORBIDDEN/8/index write (api)];"}],...,"status":403}</code></pre>
+        <p>9.5.7 starts and can read the index, but the index stays read-only. Use this for archives, not for an index the app still writes to. Kibana&rsquo;s Upgrade Assistant was not tested here.</p>
+        <p><strong>4. Moving 7.x indices to 9.x, option B: reindex on 8.19, then upgrade.</strong> Tested with a fresh 7.17.28 volume started on 8.19.26:</p>
+        <pre><code>$ curl -s -XPOST "localhost:19200/_reindex?refresh=true" -H 'content-type: application/json' -d '{"source":{"index":"orders"},"dest":{"index":"orders_v8"}}'
+{"took":186,"timed_out":false,"total":1,"updated":0,"created":1,"deleted":0,"batches":1,...
+$ curl -s -XDELETE localhost:19200/orders
+{"acknowledged":true}
+$ curl -s -XPOST localhost:19200/_aliases -H 'content-type: application/json' -d '{"actions":[{"add":{"index":"orders_v8","alias":"orders"}}]}'
+{"acknowledged":true,"errors":false}
+# restart the volume on elasticsearch:9.5.7, then write through the alias:
+$ curl -s -XPUT "localhost:19200/orders/_doc/2?refresh=true" -H 'content-type: application/json' -d '{"n":43}'
+{"_index":"orders_v8","_id":"2","_version":1,"result":"created","forced_refresh":true,...}</code></pre>
+        <p><strong>Not tested here:</strong> snapshot and restore across versions, multi-node rolling upgrades, OpenSearch (it is a fork with its own version checks), Elastic&rsquo;s own <code>docker.elastic.co</code> registry images (all runs used Docker Hub <code>elasticsearch:</code> tags), and security-enabled clusters.</p>
+        <h2>Why CI stays green</h2>
+        <p>GitHub&rsquo;s <a href="https://docs.github.com/en/actions/tutorials/use-containerized-services/use-docker-service-containers">service container docs</a> say: &ldquo;GitHub creates a fresh Docker container for each service configured in the workflow, and destroys the service container when the job completes.&rdquo; An Elasticsearch service in CI starts with no data directory, so any tag starts. Testcontainers also starts a new container. The failure only shows up where a volume lives on: a developer laptop or a long-lived staging host running the Compose file. If Compose says 9.5.7 and CI says 9.4.10 or 8.19.26, CI tests a different engine from the one in Compose. Anyone who runs the CI version against a local volume gets the error above.</p>
+        <h2>What ServiceGate catches</h2>
+        <p>Real output from ServiceGate 0.1.0 (<code>node bin/servicegate.js check</code>) on small sample repos built for this guide, 28 November 2026.</p>
+        <p><strong>Major drift across Compose, CI, Testcontainers, and <code>.env.example</code></strong>. Compose uses <code>docker.elastic.co/elasticsearch/elasticsearch:9.5.7</code>. The workflow service uses <code>elasticsearch:8.19.26</code>. A test does <code>import { ElasticsearchContainer } from '@testcontainers/elasticsearch'</code> with an 8.19.26 image literal, and <code>.env.example</code> has <code>ELASTICSEARCH_VERSION=8.19.26</code>. Exit code 1:</p>
+        <pre><code>ServiceGate checked 4 service image pins across 1 service family.
+
+Errors (1):
+  [version-drift] Elasticsearch major versions disagree: 9.5.7 (docker-compose.yml:3, compose search); 8.19.26 (.github/workflows/ci.yml:8, workflow elasticsearch); 8.19.26 (.env.example:1, ELASTICSEARCH_VERSION); 8.19.26 (test/search.test.js:5, source).</code></pre>
+        <p>The free <a href="https://github.com/ESS2292/servicegate-action">ServiceGate Lite Action</a> (v1, commit ecffcd8), run locally with <code>node src/main.js</code> on the same repo, compares only Compose and the workflow. Exit code 1, outputs <code>ok=false</code>, <code>errors=1</code>, <code>codes=version-drift</code>:</p>
+        <pre><code>::error title=ServiceGate Lite::[version-drift] Elasticsearch major versions disagree: 9.5.7 (docker-compose.yml:3, compose search); 8.19.26 (.github/workflows/ci.yml:8, workflow elasticsearch).</code></pre>
+        <p><strong>docker-elk style variable in Compose.</strong> Compose uses <code>docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION}</code>, <code>.env.example</code> sets <code>ELASTIC_VERSION=8.19.26</code>, and CI uses <code>elasticsearch:9.4.10</code>. ServiceGate resolves the variable from <code>.env.example</code>. Exit code 1:</p>
+        <pre><code>  [version-drift] Elasticsearch major versions disagree: 8.19.26 (docker-compose.yml:3, compose search); 9.4.10 (.github/workflows/ci.yml:8, workflow elasticsearch).</code></pre>
+        <p><strong>Untagged image.</strong> <code>image: elasticsearch</code> in Compose gets a warning, exit code 0. With <code>--strict-pins</code> it moves under <code>Errors (1):</code> with exit code 1:</p>
+        <pre><code>  [unpinned-image] Elasticsearch image is unpinned (latest) at docker-compose.yml:3 (compose). Pin a numeric major tag instead of 'latest'.</code></pre>
+        <p><strong>After fix 1</strong> (all four pins on 9.5.7). Exit code 0:</p>
+        <pre><code>ServiceGate checked 4 service image pins across 1 service family.
+OK — Compose, CI, and test service images agree.</code></pre>
+        <h2>What ServiceGate does not detect</h2>
+        <ul>
+          <li><strong>Minor drift does not fail the job.</strong> Compose <code>9.5.7</code> vs CI <code>9.4.10</code> is a warning with exit code 0, in both the CLI and Lite (<code>ok=true</code>, <code>warnings=1</code>): <code>[minor-drift] Elasticsearch 9 pins disagree on minor/patch: 9.5.7 (docker-compose.yml:3, compose search); 9.4.10 (.github/workflows/ci.yml:8, workflow elasticsearch).</code> As reproduced above, 9.4.10 cannot start on a 9.5.7 volume. Read the warnings, or gate on <code>--json</code> output yourself.</li>
+          <li><strong>A floating major is not compared with a minor.</strong> Compose <code>elasticsearch:9</code> vs CI <code>9.4.10</code> returned <code>OK</code> (exit code 0). Docker Hub has no <code>elasticsearch:9</code> tag today, but other registries or mirrors might.</li>
+          <li><strong><code>ELASTIC_VERSION</code> on its own is not read as a pin.</strong> ServiceGate recognizes <code>ELASTICSEARCH_VERSION</code> and <code>ES_VERSION</code>. A repo whose only other pin was <code>ELASTIC_VERSION=8.19.26</code> in <code>.env.example</code> (Compose on 9.5.7) got <code>OK</code> with 1 pin checked. It does use <code>ELASTIC_VERSION</code> to resolve a <code>${ELASTIC_VERSION}</code> image, as shown above.</li>
+          <li><strong>Destructured CommonJS require is missed.</strong> <code>const { ElasticsearchContainer } = require('@testcontainers/elasticsearch')</code> was not recognized as a Testcontainers file, so its 8.19.26 literal was not counted (same repo as above). Changing only that line to <code>const tc = require('@testcontainers/elasticsearch')</code> made ServiceGate count the literal and fail with <code>version-drift</code> (exit code 1). <code>import</code> statements are recognized too, as in the first example.</li>
+          <li><strong>It does not look at volumes.</strong> It reads tags in committed files. It cannot see which version last wrote a developer&rsquo;s volume, so it cannot predict this error on a given machine. It also does not know about the 7.x-index read-only requirement.</li>
+          <li><strong>OpenSearch was not tested in this guide.</strong> ServiceGate has an OpenSearch family, but no OpenSearch runs were done here.</li>
+        </ul>
+        <p>The Lite Action compares Compose files to GitHub Actions <code>services:</code>. The full CLI also reads Dockerfiles, Testcontainers literals, and committed <code>.env.example</code> version variables, as in the first example. Checkout is not live.</p>
+      </section>
+      <section class="cta-box" aria-label="ServiceGate">
+        <h2>Want the check in CI?</h2>
+        <p>The free <a href="https://github.com/ESS2292/servicegate-action">ServiceGate Lite GitHub Action</a> compares Compose files to GitHub Actions service images. The full <strong>ServiceGate CLI</strong> also reads Dockerfiles, Testcontainers literals, and committed <code>.env.example</code> version variables, with a JSON report, locally or in any CI. Node 18+, zero runtime dependencies. Checkout is not live.</p>
+        <p><a class="cta-link" href="../index.html#checks">See what ServiceGate checks &rarr;</a></p>
+      </section>
+      <section>
+        <h2>Related guides</h2>
+        <ul>
+          <li><a href="mongodb-invalid-featurecompatibilityversion.html">MongoDB &ldquo;UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion&rdquo; after changing the mongo image tag</a></li>
+          <li><a href="redis-cant-handle-rdb-format-version.html">Redis &ldquo;Can&rsquo;t handle RDB format version&rdquo; after changing the image tag</a></li>
+          <li><a href="postgres-database-files-incompatible-with-server.html">Postgres &ldquo;database files are incompatible with server&rdquo; after a major version change</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <nav class="family-nav" aria-label="Other tools in this family">
+        <span class="family-label">Also:</span>
+          <a href="https://ess2292.github.io/envgate/">EnvGate</a>
+          <a href="https://ess2292.github.io/runtimegate/">RuntimeGate</a>
+          <a href="https://ess2292.github.io/lockgate/">LockGate</a>
+          <a href="https://ess2292.github.io/servicegate/" aria-current="page">ServiceGate</a>
+      </nav>
+<div class="footer-row">
+        <div>ServiceGate 0.1.0 by Emilio Straubel · pre-launch pages, not indexed</div>
+        <div class="footer-links">
+          <a href="../index.html">Home</a>
+          <a href="index.html" aria-current="page">Guides</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../terms.html">Terms</a>
+          <a href="https://github.com/ESS2292/servicegate-action">Lite Action</a>
+          <a href="https://github.com/ESS2292/servicegate-action/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

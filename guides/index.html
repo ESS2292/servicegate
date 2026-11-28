@@ -52,9 +52,9 @@
     <main id="main" class="article">
       <p class="crumbs"><a href="../index.html">ServiceGate</a> / <a href="index.html">Guides</a></p>
       <section>
-        <div class="eyebrow">Guides &middot; Updated November 26, 2026</div>
+        <div class="eyebrow">Guides &middot; Updated November 28, 2026</div>
         <h1>Service image pin agreement guides</h1>
-        <p class="lead">How to keep Docker Compose, GitHub Actions service containers, and tests on the same Postgres, Redis, MySQL, or MongoDB version.</p>
+        <p class="lead">How to keep Docker Compose, GitHub Actions service containers, and tests on the same Postgres, Redis, MySQL, MongoDB, or Elasticsearch version.</p>
         <p>These guides are public but pre-launch, and should not be indexed. Facts about official docs, cited issues, commits, and Stack Overflow statistics were checked on 10 November 2026.</p>
       </section>
       <div class="guide-list">
@@ -89,6 +89,10 @@
         <article class="guide-card">
           <h2><a href="mongodb-invalid-featurecompatibilityversion.html">MongoDB &ldquo;UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion&rdquo; after changing the mongo image tag</a></h2>
           <p>Real exit-62 output when a volume skips a major (6.0 &rarr; 8.0) or goes back (8.3 &rarr; 8.0), the step-by-step setFeatureCompatibilityVersion fix with confirm: true, and why CI stays green (mongo:latest is 9.0.8).</p>
+        </article>
+        <article class="guide-card">
+          <h2><a href="elasticsearch-cannot-downgrade-a-node.html">Elasticsearch &ldquo;cannot downgrade a node from version&rdquo; after changing the image tag</a></h2>
+          <p>Real exit-1 output when a volume meets an older image (9.5.7 &rarr; 9.4.10, 9 &rarr; 8, 8 &rarr; 7) or skips 7 &rarr; 9, why a plain index.blocks.write does not satisfy the 9.x read-only check (the _block/write API does), and why CI stays green.</p>
         </article>
       </div>
       <section class="cta-box" aria-label="ServiceGate">
